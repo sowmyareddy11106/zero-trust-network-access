@@ -1,0 +1,262 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zero Trust Security Dashboard</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            background: #101827;
+            color: white;
+            padding: 30px;
+        }
+
+        header {
+            margin-bottom: 30px;
+        }
+
+        header h1 {
+            color: #55d6be;
+            margin-bottom: 10px;
+        }
+
+        header p {
+            color: #aab6c5;
+        }
+
+        .status {
+            margin-top: 15px;
+            color: #55d6be;
+        }
+
+        .dashboard {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 20px;
+        }
+
+        .card {
+            background: #1c293b;
+            padding: 25px;
+            border-radius: 12px;
+            border: 1px solid #34445a;
+        }
+
+        .card h3 {
+            color: #aab6c5;
+            font-size: 15px;
+            margin-bottom: 18px;
+        }
+
+        .card h2 {
+            font-size: 32px;
+            color: #55d6be;
+        }
+
+        .failed h2,
+        .untrusted h2,
+        .high-risk h2,
+        .denied h2 {
+            color: #ff7070;
+        }
+
+        button {
+            margin-top: 25px;
+            padding: 12px 22px;
+            background: #55d6be;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        button:hover {
+            background: #35bda4;
+        }
+
+        footer {
+            margin-top: 35px;
+            color: #8291a5;
+            font-size: 13px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <h1>ZERO TRUST SECURITY</h1>
+        <p>Network Access Monitoring Dashboard</p>
+        <div class="status" id="status">Connecting to security system...</div>
+    </header>
+
+    <div class="dashboard">
+
+        <div class="card">
+            <h3>Total Security Events</h3>
+            <h2 id="total_events">0</h2>
+        </div>
+
+        <div class="card">
+            <h3>Total Login Attempts</h3>
+            <h2 id="total_logins">0</h2>
+        </div>
+
+        <div class="card">
+            <h3>Successful Logins</h3>
+            <h2 id="successful_logins">0</h2>
+        </div>
+
+        <div class="card failed">
+            <h3>Failed Logins</h3>
+            <h2 id="failed_logins">0</h2>
+        </div>
+
+        <div class="card">
+            <h3>Trusted Devices</h3>
+            <h2 id="trusted_devices">0</h2>
+        </div>
+
+        <div class="card untrusted">
+            <h3>Untrusted Devices</h3>
+            <h2 id="untrusted_devices">0</h2>
+        </div>
+
+        <div class="card high-risk">
+            <h3>High Risk Events</h3>
+            <h2 id="high_risk_events">0</h2>
+        </div>
+
+        <div class="card">
+            <h3>Access Granted</h3>
+            <h2 id="access_granted">0</h2>
+        </div>
+
+        <div class="card denied">
+            <h3>Access Denied</h3>
+            <h2 id="access_denied">0</h2>
+        </div>
+        <div class="card" style="grid-column: 1 / -1;">
+            <h2 style="font-size: 22px; color: #55d6be;">
+            Risk Monitoring
+            </h2>
+
+            <h3>Low Risk</h3>
+            <h2 id="low_risk_events">0</h2>
+
+            <h3>Medium Risk</h3>
+            <h2 id="medium_risk_events">0</h2>
+
+            <h3>High Risk</h3>
+            <h2 id="high_risk_events_chart" style="color: #ff7070;">0</h2>
+        </div>
+
+    </div>
+
+    <button onclick="refreshDashboard()">Refresh Dashboard</button>
+    <h2 style="margin-top: 35px;">Recent Security Events</h2>
+
+<div id="recent-events" style="margin-top: 20px;">
+    Loading events...
+</div>
+
+    <footer>
+        Zero Trust Network Access System | Security Monitoring
+    </footer>
+
+    
+<script>
+    async function loadDashboard() {
+        const status = document.getElementById("status");
+
+        try {
+            const response = await fetch("/dashboard");
+
+            if (!response.ok) {
+                throw new Error("Dashboard API unavailable");
+            }
+
+            const data = await response.json();
+
+            for (const key in data) {
+                document.getElementById(key).textContent = data[key];
+            }
+            document.getElementById("high_risk_events_chart").textContent =
+                data.high_risk_events;
+
+            status.textContent = "System Connected | Dashboard Updated";
+
+        } catch (error) {
+            status.textContent = "Unable to connect to security system.";
+        }
+    }
+
+    async function loadRecentEvents() {
+        const container = document.getElementById("recent-events");
+
+        try {
+            const response = await fetch("/recent-events");
+
+            if (!response.ok) {
+                throw new Error("Recent events unavailable");
+            }
+
+            const events = await response.json();
+
+            container.replaceChildren();
+
+            if (events.length === 0) {
+                container.textContent = "No security events found.";
+                return;
+            }
+
+            events.forEach(event => {
+                const card = document.createElement("div");
+
+                card.style.cssText =
+                    "background:#1c293b;padding:18px;margin-bottom:12px;border-radius:10px;border:1px solid #34445a;";
+
+                const heading = document.createElement("h3");
+                heading.textContent =
+                    event.event_type + " - " + event.decision;
+
+                const time = document.createElement("p");
+                time.textContent = new Date(event.timestamp).toLocaleString();
+
+                const details = document.createElement("pre");
+                details.textContent =
+                    JSON.stringify(event.details, null, 2);
+
+                details.style.cssText =
+                    "color:#aab6c5;margin-top:10px;white-space:pre-wrap;";
+
+                card.append(heading, time, details);
+                container.appendChild(card);
+            });
+
+        } catch (error) {
+            container.textContent = "Unable to load security events.";
+        }
+    }
+    async function refreshDashboard() {
+    await loadDashboard();
+    await loadRecentEvents();
+}
+
+    refreshDashboard();
+
+    setInterval(refreshDashboard, 10000);
+</script>
+
+
+</body>
+</html>
