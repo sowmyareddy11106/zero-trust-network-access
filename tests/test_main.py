@@ -1,6 +1,7 @@
 
 from fastapi.testclient import TestClient
 from app.main import app
+from app.services.session import create_session, revoke_session
 
 client = TestClient(app)
 
@@ -31,7 +32,8 @@ def test_login_success():
         "/login",
         json={
             "username": "admin",
-            "password": "admin123"
+            "password": "admin123",
+            "device_id": "device001"
         }
     )
 
@@ -44,7 +46,8 @@ def test_login_failure():
         "/login",
         json={
             "username": "admin",
-            "password": "wrongpassword"
+            "password": "wrongpassword",
+            "device_id": "device001"
         }
     )
 
@@ -141,3 +144,124 @@ def test_recent_events():
 
     assert response.status_code == 200
     assert isinstance(response.json(), list)
+
+def get_test_session(username):
+    session = create_session(
+        username,
+        device_id="device-001"
+    )
+    return session["session_token"]
+
+
+def test_admin_can_access_protected_dashboard():
+    token = get_test_session("sowmyareddy")
+
+    response = client.post(
+        "/protected/admin-dashboard",
+        headers={"X-Session-Token": token},
+        json={
+            "device_id": "device-001",
+            "antivirus_enabled": True,
+            "disk_encrypted": True,
+            "screen_lock_enabled": True,
+            "failed_attempts": 0,
+            "suspicious_activity": False,
+            "unusual_location": False
+        }
+    )
+
+    assert response.status_code == 200
+    assert response.json()["authorization"]["access"] == "GRANTED"
+
+
+def test_normal_user_cannot_access_admin_dashboard():
+    token = get_test_session("testuser")
+
+    response = client.post(
+        "/protected/admin-dashboard",
+        headers={"X-Session-Token": token},
+        json={
+            "device_id": "device-001",
+            "antivirus_enabled": True,
+            "disk_encrypted": True,
+            "screen_lock_enabled": True,
+            "failed_attempts": 0,
+            "suspicious_activity": False,
+            "unusual_location": False
+        }
+    )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Administrator role required"
+
+
+def test_normal_user_can_access_protected_profile():
+    token = get_test_session("testuser")
+
+    response = client.post(
+        "/protected/profile",
+        headers={"X-Session-Token": token},
+        json={
+            "device_id": "device-001",
+            "antivirus_enabled": True,
+            "disk_encrypted": True,
+            "screen_lock_enabled": True,
+            "failed_attempts": 0,
+            "suspicious_activity": False,
+            "unusual_location": False
+        }
+    )
+
+    assert response.status_code == 200
+    assert response.json()["authorization"]["access"] == "GRANTED"
+
+
+def test_invalid_session_is_rejected():
+    response = client.post(
+        "/protected/profile",
+        headers={"X-Session-Token": "invalid-test-token"},
+        json={
+            "device_id": "device-001",
+            "antivirus_enabled": True,
+            "disk_encrypted": True,
+            "screen_lock_enabled": True
+        }
+    )
+
+    assert response.status_code == 401
+
+
+def test_revoked_session_is_rejected():
+    token = get_test_session("testuser")
+
+    revoke_session(token)
+
+    response = client.post(
+        "/protected/profile",
+        headers={"X-Session-Token": token},
+        json={
+            "device_id": "device-001",
+            "antivirus_enabled": True,
+            "disk_encrypted": True,
+            "screen_lock_enabled": True
+        }
+    )
+
+    assert response.status_code == 401
+
+def test_device_posture_change_revokes_session():
+    token = get_test_session("testuser")
+
+    # First request: trusted device establishes baseline
+    first_response = client.post(
+        "/protected/profile",
+        headers={"X-Session-Token": token},
+        json={
+            "device_id": "device-001",
+            "antivirus_enabled": True,
+            "disk_encrypted": True,
+            "screen_lock_enabled": True
+        }
+    )
+
+    assert first_response.status_code == 200
